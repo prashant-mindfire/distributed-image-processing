@@ -16,6 +16,8 @@
     "seed:run": "node-pg-migrate up -m infrastructure/postgres/seeds -t pgseeds",
     "seed:undo": "node-pg-migrate down -m infrastructure/postgres/seeds -t pgseeds",
     "seed:create": "node-pg-migrate create -m infrastructure/postgres/seeds --migration-file-language sql",
+    "format:check": "prettier --check \"**/*.{js,ts,json}\"",
+    "format": "prettier --write \"**/*.{js,ts,json}\"",
     "prepare": "husky"
   },
   "lint-staged": {
