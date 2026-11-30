@@ -10,9 +10,12 @@
     "dev:image-api": "npm run dev -w @image-system/image-api",
     "dev:image-worker": "npm run dev -w @image-system/image-worker",
     "dev:stats-api": "npm run dev -w @image-system/stats-api",
-    "db:migrate": "node-pg-migrate up",
-    "db:rollback": "node-pg-migrate down",
-    "db:create": "node-pg-migrate create",
+    "db:migrate": "node-pg-migrate up -m infrastructure/postgres/migrations",
+    "db:rollback": "node-pg-migrate down -m infrastructure/postgres/migrations",
+    "db:create": "node-pg-migrate create -m infrastructure/postgres/migrations --migration-file-language sql",
+    "seed:run": "node-pg-migrate up -m infrastructure/postgres/seeds -t pgseeds",
+    "seed:undo": "node-pg-migrate down -m infrastructure/postgres/seeds -t pgseeds",
+    "seed:create": "node-pg-migrate create -m infrastructure/postgres/seeds --migration-file-language sql",
     "prepare": "husky"
   },
   "lint-staged": {

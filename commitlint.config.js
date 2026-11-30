@@ -16,6 +16,7 @@ export default {
         'deps',
         'repo',
         'config',
+        'database'
       ],
     ],
     // Set to 'always' if you want to require a scope on every single commit,
