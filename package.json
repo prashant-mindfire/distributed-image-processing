@@ -1,0 +1,25 @@
+{
+  "name": "distributed-image-processing",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "services/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n API,WORKER,STATS \"npm run dev -w @image-system/image-api\" \"npm run dev -w @image-system/image-worker\" \"npm run dev -w @image-system/stats-api\"",
+    "dev:image-api": "npm run dev -w @image-system/image-api",
+    "dev:image-worker": "npm run dev -w @image-system/image-worker",
+    "dev:stats-api": "npm run dev -w @image-system/stats-api",
+    "db:migrate": "node-pg-migrate up",
+    "db:rollback": "node-pg-migrate down",
+    "db:create": "node-pg-migrate create"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "concurrently": "^9.1.2",
+    "dotenv-cli": "^8.0.0",
+    "node-pg-migrate": "^9.0.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3"
+  }
+}
