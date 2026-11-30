@@ -12,13 +12,28 @@
     "dev:stats-api": "npm run dev -w @image-system/stats-api",
     "db:migrate": "node-pg-migrate up",
     "db:rollback": "node-pg-migrate down",
-    "db:create": "node-pg-migrate create"
+    "db:create": "node-pg-migrate create",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "services/**/*.{js,ts}": [
+      "eslint",
+      "prettier --check"
+    ],
+    "*.{json,md,yml,yaml}": [
+      "prettier --check"
+    ]
   },
   "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
     "@types/node": "^22.13.0",
     "concurrently": "^9.1.2",
     "dotenv-cli": "^8.0.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.3",
     "node-pg-migrate": "^9.0.0",
+    "prettier": "^3.10.1",
     "tsx": "^4.19.3",
     "typescript": "^5.8.3"
   }
