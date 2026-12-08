@@ -60,60 +60,120 @@ services:
       retries: 10
 
 
+  # --------------------------------------------------------
+  # RustFs Permission Fixer (Runs once before RustFs starts)
+  # --------------------------------------------------------
+  rustfs_perms:
+    image: alpine
+    user: root
+    volumes:
+      # Mount the parent root of the volumes so it fixes permissions for both subfolders at once
+      - rustfs_root:/fix_path
+    command: chown -R 10001:10001 /fix_path
+
+  # ----------------------
+  # RustFs object storage
+  # ----------------------
+  rustfs:
+    image: rustfs/rustfs:latest
+    ports:
+      - "9000:9000" # MinIO/S3 API Replacement
+      - "9001:9001" # RustFs Web Console
+    depends_on:
+      rustfs_perms:
+        condition: service_completed_successfully
+    volumes:
+      # Map subdirectories from the same named volume to preserve permissions cleanly
+      - rustfs_root:/data
+      - rustfs_root:/var/log/rustfs/
+    environment:
+      - RUSTFS_ADDRESS=:9000
+      - RUSTFS_CONSOLE_ADDRESS=:9001
+      - RUSTFS_CONSOLE_ENABLE=true
+      - RUSTFS_OBS_LOGGER_LEVEL=error
+      - RUSTFS_OBS_LOG_DIRECTORY=/var/log/rustfs/
+      # Mandatory security credentials required to log in and allow backend access
+      - RUSTFS_ACCESS_KEY=${RUSTFS_ACCESS_KEY}
+      - RUSTFS_SECRET_KEY=${RUSTFS_SECRET_KEY}
+
+  # ----------------------------------------------------------------
+  # RustFS Automated Bucket Initialization (Runs once on first boot)
+  # ----------------------------------------------------------------
+  rustfs_init:
+    image: amazon/aws-cli:latest
+    depends_on:
+      rustfs:
+        condition: service_started
+    environment:
+      AWS_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${RUSTFS_SECRET_KEY}
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: >
+      /bin/sh -c "
+      until aws --endpoint-url http://rustfs:9000 s3 ls >/dev/null 2>&1; do
+        echo 'Waiting for RustFS to be ready...';
+        sleep 2;
+      done;
+      aws --endpoint-url http://rustfs:9000 s3 mb s3://${RUSTFS_BUCKET_NAME} || true;
+      echo 'RustFS bucket (${RUSTFS_BUCKET_NAME}) initialization complete.';
+      "
+
+
   # -----------------------------
   # MinIO
   # -----------------------------
-  minio:
-    image: minio/minio:latest
-    container_name: image-minio
-    restart: unless-stopped
+  # minio:
+  #   image: minio/minio:latest
+  #   container_name: image-minio
+  #   restart: unless-stopped
 
-    command: server /data --console-address ":9001"
+  #   command: server /data --console-address ":9001"
 
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+  #   environment:
+  #     MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+  #     MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
 
-    ports:
-      - "127.0.0.1:${MINIO_API_PORT}:9000"
-      - "127.0.0.1:${MINIO_CONSOLE_PORT}:9001"
+  #   ports:
+  #     - "127.0.0.1:${MINIO_API_PORT}:9000"n
+  #     - "127.0.0.1:${MINIO_CONSOLE_PORT}:9001"
 
-    volumes:
-      - minio_data:/data
+  #   volumes:
+  #     - minio_data:/data
 
 
   # -----------------------------
   # MinIO Bucket Initialization
   # -----------------------------
-  minio-init:
-    image: minio/mc:latest
-    container_name: image-minio-init
+  # minio-init:
+  #   image: minio/mc:latest
+  #   container_name: image-minio-init
 
-    depends_on:
-      minio:
-        condition: service_started
+  #   depends_on:
+  #     minio:
+  #       condition: service_started
 
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
-      MINIO_BUCKET: ${MINIO_BUCKET}
+  #   environment:
+  #     MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+  #     MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+  #     MINIO_BUCKET: ${MINIO_BUCKET}
 
-    entrypoint:
-      - /bin/sh
-      - -c
-      - |
-        until mc alias set local http://minio:9000 \
-          "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}"; do
-          echo "Waiting for MinIO..."
-          sleep 2
-        done
+  #   entrypoint:
+  #     - /bin/sh
+  #     - -c
+  #     - |
+  #       until mc alias set local http://minio:9000 \
+  #         "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}"; do
+  #         echo "Waiting for MinIO..."
+  #         sleep 2
+  #       done
 
-        mc mb --ignore-existing local/$${MINIO_BUCKET}
+  #       mc mb --ignore-existing local/$${MINIO_BUCKET}
 
-        echo "MinIO bucket initialized successfully."
+  #       echo "MinIO bucket initialized successfully."
 
 
 volumes:
   postgres_data:
   rabbitmq_data:
-  minio_data:
+  # minio_data:
+  rustfs_root:
