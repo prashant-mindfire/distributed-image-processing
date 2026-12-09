@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.800.0",
+    "amqplib": "^0.10.9",
     "dotenv": "^16.5.0",
     "express": "^5.1.0",
     "multer": "^2.5.0",
@@ -15,6 +16,7 @@
     "sharp": "^0.35.6"
   },
   "devDependencies": {
+    "@types/amqplib": "^0.10.8",
     "@types/express": "^5.0.1",
     "@types/multer": "^2.3.0",
     "@types/pg": "^8.15.0"
