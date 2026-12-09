@@ -1,0 +1,93 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../../../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ImageJobStatus {
+  pending
+  processing
+  completed
+  failed
+}
+
+enum JobAttemptStatus {
+  processing
+  completed
+  failed
+}
+
+model ImageJob {
+  id                String         @id @default(uuid()) @db.Uuid
+  originalFilename  String         @map("original_filename")
+  originalImageKey  String         @map("original_image_key")
+  status            ImageJobStatus @default(pending)
+  operations        Json
+  width             Int
+  height            Int
+  maxAttempts       Int            @default(3) @map("max_attempts")
+  attemptsCount     Int            @default(0) @map("attempts_count")
+  errorMessage      String?        @map("error_message")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+  startedAt         DateTime?      @map("started_at")
+  completedAt       DateTime?      @map("completed_at")
+
+  attempts          JobAttempt[]
+  processedImage    ProcessedImage?
+
+  @@index([status])
+  @@index([createdAt])
+  @@map("image_jobs")
+}
+
+model JobAttempt {
+  id            String           @id @default(uuid()) @db.Uuid
+  jobId         String           @map("job_id") @db.Uuid
+  attemptNumber Int              @map("attempt_number")
+  status        JobAttemptStatus
+  startedAt     DateTime         @default(now()) @map("started_at")
+  completedAt  DateTime?        @map("completed_at")
+  durationMs    Int?             @map("duration_ms")
+  errorMessage  String?          @map("error_message")
+  createdAt     DateTime         @default(now()) @map("created_at")
+
+  job           ImageJob         @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, attemptNumber])
+  @@index([jobId])
+  @@index([createdAt])
+  @@map("job_attempts")
+}
+
+model ProcessedImage {
+  id              String   @id @default(uuid()) @db.Uuid
+  jobId           String   @unique @map("job_id") @db.Uuid
+  outputImageKey  String   @map("output_image_key")
+  format          String
+  width           Int
+  height          Int
+  fileSize        BigInt   @map("file_size")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  job             ImageJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+  @@map("processed_images")
+}
+
+model OutboxEvent {
+  id           String   @id @default(uuid()) @db.Uuid
+  eventType    String   @map("event_type")
+  aggregateId  String   @map("aggregate_id") @db.Uuid
+  payload      Json
+  attempts     Int      @default(0)
+  publishedAt  DateTime? @map("published_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([publishedAt, createdAt])
+  @@map("outbox_events")
+}
