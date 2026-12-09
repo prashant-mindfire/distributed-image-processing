@@ -1,7 +1,7 @@
 import express from 'express';
 import imageRoutes from './routes/image.routes';
 import jobRoutes from './routes/job.routes';
-import { errorHandler } from './middleware/error.middleware';
+import { errorHandler } from './middlewares/error.middleware';
 
 const app = express();
 

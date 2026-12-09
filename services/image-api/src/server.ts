@@ -1,38 +1,67 @@
-import 'dotenv/config';
-import app from './app';
-import { db } from './config/database';
-import { minioClient, IMAGE_BUCKET } from './config/storage';
 import { HeadBucketCommand } from '@aws-sdk/client-s3';
+import app from './app';
+import { prisma } from './config/database';
+import {
+  IMAGE_BUCKET,
+  rustfsClient,
+} from './config/storage';
+import {
+  connectRabbitMQ,
+  closeRabbitMQ,
+} from './config/rabbitmq';
+import {
+  setupRabbitMQTopology,
+} from './config/rabbitmq-topology';
+import {
+  startOutboxPublisher,
+  stopOutboxPublisher,
+} from './services/outbox.service';
 
-const PORT = Number(process.env.IMAGE_API_PORT) || 3001;
+const PORT = Number(process.env.IMAGE_API_PORT || 3001);
 
 const startServer = async () => {
   try {
-    // Verify PostgreSQL connectivity
-    await db.query('SELECT 1');
+    await prisma.$connect();
 
     console.log('PostgreSQL connected successfully.');
 
-    // Verify MinIO bucket
-    await minioClient.send(
+    await rustfsClient.send(
       new HeadBucketCommand({
         Bucket: IMAGE_BUCKET,
       }),
     );
 
-    console.log('MinIO connected successfully.');
+    console.log('RustFS connected successfully.');
+
+    const channel = await connectRabbitMQ();
+
+    await setupRabbitMQTopology(channel);
+
+    console.log('RabbitMQ initialized successfully.');
+
+    startOutboxPublisher();
 
     const server = app.listen(PORT, () => {
       console.log(`Image API running on port ${PORT}`);
     });
 
+    let isShuttingDown = false;
+
     const shutdown = (signal: string) => {
+      if (isShuttingDown) return;
+
+      isShuttingDown = true;
+
       console.log(`${signal} received. Shutting down Image API...`);
+
+      stopOutboxPublisher();
 
       server.close(async () => {
         try {
-          await db.end();
-          minioClient.destroy();
+          await closeRabbitMQ();
+          await prisma.$disconnect();
+
+          rustfsClient.destroy();
 
           console.log('Image API shut down successfully.');
           process.exit(0);
@@ -48,11 +77,15 @@ const startServer = async () => {
   } catch (error) {
     console.error('Failed to start Image API:', error);
 
-    await db.end().catch(() => undefined);
-    minioClient.destroy();
+    stopOutboxPublisher();
+
+    await closeRabbitMQ().catch(() => undefined);
+    await prisma.$disconnect().catch(() => undefined);
+
+    rustfsClient.destroy();
 
     process.exit(1);
   }
 };
 
-void startServer();
+startServer();
