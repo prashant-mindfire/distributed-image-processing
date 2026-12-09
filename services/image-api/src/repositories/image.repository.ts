@@ -1,62 +1,71 @@
-import { db } from '../config/database';
-import {
-  CreateImageJobInput,
-  ImageJob,
-  ProcessedImage,
-} from '../types/image';
-
-interface CreateJobParams extends CreateImageJobInput {
-  id: string;
-}
+import { Prisma } from '../../../../generated/prisma/client';
+import { prisma } from '../config/database';
+import { CreateImageJobInput } from '../types/image';
 
 export const createImageJob = async (
-  input: CreateJobParams,
-): Promise<ImageJob> => {
-  const query = `
-    INSERT INTO image_jobs (
-      id,
-      original_filename,
-      original_image_key,
-      status,
-      operations,
-      width,
-      height
-    )
-    VALUES ($1, $2, $3, 'pending', $4, $5, $6)
-    RETURNING *;
-  `;
+  input: CreateImageJobInput,
+) => {
+  const maxAttempts = Number(
+    process.env.MAX_PROCESSING_ATTEMPTS || 3,
+  );
 
-  const values = [
-    input.id,
-    input.originalFilename,
-    input.originalImageKey,
-    JSON.stringify(input.operations),
-    input.width,
-    input.height,
-  ];
+  return prisma.$transaction(async (tx) => {
+    const job = await tx.imageJob.create({
+      data: {
+        originalFilename: input.originalFilename,
+        originalImageKey: input.originalImageKey,
+        operations: input.operations as Prisma.InputJsonArray,
+        width: input.width,
+        height: input.height,
+        status: 'pending',
+        maxAttempts,
+      },
+    });
 
-  const result = await db.query<ImageJob>(query, values);
+    const payload = {
+      jobId: job.id,
+      imageKey: job.originalImageKey,
+      operations: input.operations,
+      attemptNumber: 1,
+      maxAttempts,
+      createdAt: job.createdAt.toISOString(),
+    };
 
-  return result.rows[0];
+    await tx.outboxEvent.create({
+      data: {
+        eventType: 'image.process',
+        aggregateId: job.id,
+        payload,
+      },
+    });
+
+    return job;
+  });
 };
 
 export const findImageJobById = async (id: string) => {
-  const jobResult = await db.query<ImageJob>(
-    `SELECT * FROM image_jobs WHERE id = $1`,
-    [id],
-  );
+  return prisma.imageJob.findUnique({
+    where: {
+      id,
+    },
+    include: {
+      processedImage: true,
+    },
+  });
+};
 
-  if (jobResult.rowCount === 0) {
-    return null;
-  }
-
-  const processedResult = await db.query<ProcessedImage>(
-    `SELECT * FROM processed_images WHERE job_id = $1`,
-    [id],
-  );
-
-  return {
-    job: jobResult.rows[0],
-    processedImage: processedResult.rows[0] ?? null,
-  };
+export const findImageJobWithAttempts = async (id: string) => {
+  return prisma.imageJob.findUnique({
+    where: {
+      id,
+    },
+    include: {
+      attempts: {
+        orderBy: {
+          attemptNumber: 'asc',
+        },
+      },
+      processedImage: true,
+    },
+  });
 };

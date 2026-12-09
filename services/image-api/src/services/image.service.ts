@@ -1,19 +1,21 @@
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
 import sharp from 'sharp';
 import { createImageJob } from '../repositories/image.repository';
-import { uploadObject, deleteObject } from './storage.service';
+import {
+  uploadObject,
+  deleteObject,
+} from './storage.service';
 import { validateOperations } from '../utils/operation-validator';
-import { ImageOperation } from '../types/image.types';
 import { AppError } from '../utils/app-error';
+import { ImageOperation } from '../types/image';
 
 interface ProcessImageInput {
   buffer: Buffer;
   originalFilename: string;
   contentType: string;
-  operations: unknown;
+  operations: ImageOperation[];
 }
-
-const MAX_IMAGE_PIXELS = 25_000_000;
 
 export const processImage = async ({
   buffer,
@@ -21,44 +23,46 @@ export const processImage = async ({
   contentType,
   operations,
 }: ProcessImageInput) => {
-  const validatedOperations: ImageOperation[] =
-    validateOperations(operations);
+  validateOperations(operations);
 
-  let metadata: sharp.Metadata;
+  let metadata;
 
   try {
     metadata = await sharp(buffer, {
-      limitInputPixels: MAX_IMAGE_PIXELS,
+      limitInputPixels: 25_000_000,
     }).metadata();
   } catch {
-    throw new AppError(400, 'Uploaded file is not a valid image.');
+    throw new AppError(400, 'Invalid image file.');
   }
 
-  if (!metadata.width || !metadata.height || !metadata.format) {
-    throw new AppError(400, 'Unable to read image dimensions or format.');
+  if (!metadata.width || !metadata.height) {
+    throw new AppError(400, 'Unable to read image dimensions.');
+  }
+
+  if (!metadata.format) {
+    throw new AppError(400, 'Unsupported image format.');
   }
 
   const jobId = randomUUID();
 
-  const safeFilename = originalFilename
-    .replace(/[^a-zA-Z0-9._-]/g, '_')
-    .slice(0, 200);
+  const safeFilename = path
+    .basename(originalFilename)
+    .replace(/[^a-zA-Z0-9._-]/g, '_');
 
   const originalImageKey =
     `originals/${jobId}/${safeFilename}`;
 
-  await uploadObject({
-    key: originalImageKey,
+  await uploadObject(
+    originalImageKey,
     buffer,
     contentType,
-  });
+  );
 
   try {
     const job = await createImageJob({
-      id: jobId,
       originalFilename: safeFilename,
       originalImageKey,
-      operations: validatedOperations,
+      operations,
       width: metadata.width,
       height: metadata.height,
     });
@@ -69,7 +73,7 @@ export const processImage = async ({
       await deleteObject(originalImageKey);
     } catch (cleanupError) {
       console.error(
-        'Failed to clean up original image from MinIO:',
+        'Failed to clean up uploaded RustFS object:',
         cleanupError,
       );
     }

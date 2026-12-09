@@ -1,45 +1,53 @@
 import {
-  DeleteObjectCommand,
-  GetObjectCommand,
   PutObjectCommand,
+  GetObjectCommand,
+  DeleteObjectCommand,
+  HeadBucketCommand,
 } from '@aws-sdk/client-s3';
-import { minioClient, IMAGE_BUCKET } from '../config/storage';
+import {
+  IMAGE_BUCKET,
+  rustfsClient,
+} from '../config/storage';
 
-interface UploadObjectInput {
-  key: string;
-  buffer: Buffer;
-  contentType: string;
-}
-
-export const uploadObject = async ({
-  key,
-  buffer,
-  contentType,
-}: UploadObjectInput): Promise<void> => {
-  await minioClient.send(
+export const uploadObject = async (
+  objectKey: string,
+  buffer: Buffer,
+  contentType: string,
+): Promise<void> => {
+  await rustfsClient.send(
     new PutObjectCommand({
       Bucket: IMAGE_BUCKET,
-      Key: key,
+      Key: objectKey,
       Body: buffer,
       ContentType: contentType,
     }),
   );
 };
 
-export const getObject = async (key: string) => {
-  return minioClient.send(
+export const getObject = async (objectKey: string) => {
+  return rustfsClient.send(
     new GetObjectCommand({
       Bucket: IMAGE_BUCKET,
-      Key: key,
+      Key: objectKey,
     }),
   );
 };
 
-export const deleteObject = async (key: string): Promise<void> => {
-  await minioClient.send(
+export const deleteObject = async (
+  objectKey: string,
+): Promise<void> => {
+  await rustfsClient.send(
     new DeleteObjectCommand({
       Bucket: IMAGE_BUCKET,
-      Key: key,
+      Key: objectKey,
+    }),
+  );
+};
+
+export const checkStorageConnection = async (): Promise<void> => {
+  await rustfsClient.send(
+    new HeadBucketCommand({
+      Bucket: IMAGE_BUCKET,
     }),
   );
 };
